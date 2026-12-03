@@ -1,9 +1,10 @@
 using System;
-using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
-using System.Windows.Media;
 using Investment_Platform_Project.Model;
 using Investment_Platform_Project.ViewModel;
 
@@ -11,126 +12,114 @@ namespace Investment_Platform_Project.Views
 {
     public partial class ClientWindow : Window
     {
-        private readonly User _currentUser;
-        private readonly PortfolioViewModel _portfolioViewModel = new PortfolioViewModel();
-        private bool _isHandlingSelection;
+        private readonly StockViewModel _stocks = new StockViewModel();
+        private readonly PortfolioViewModel _portfolios = new PortfolioViewModel();
+        private readonly User _user;
 
-        public ClientWindow()
+        private Stock _selectedStock;
+        private CancellationTokenSource _cts;
+        private bool _updatingBox, _busySel, _loadingStock;
+
+        // בנאי ברירת מחדל — מעביר null לבנאי הראשי
+        public ClientWindow() : this(null) { }
+
+        // בנאי ראשי: שומר את המשתמש (אם עבר), מאתחל UI וטוען תיקים כשהחלון נטען
+        public ClientWindow(object clientContext)
         {
+            _user = clientContext as User;
             InitializeComponent();
+            if (clientContext != null) ClientHeaderText.Text = $"מסוף לקוח // {clientContext}";
+
+            Loaded += (_, _) =>
+            {
+                if (_user != null)
+                    PortfoliosListBox.ItemsSource = _portfolios.GetUserPortfolios(_user.Id);
+            };
         }
 
-        public ClientWindow(User user) : this()
+        // פתיחת חלון פרטי תיק בבחירת תיק מהרשימה, ומניעת לולאת בחירה חוזרת
+        private void OnPortfolioChanged(object sender, SelectionChangedEventArgs e)
         {
-            _currentUser = user;
-            if (_currentUser != null)
-            {
-                ClientHeaderText.Text = $"מסוף לקוח // {_currentUser.FName} {_currentUser.LName}";
-                LoadPortfolios();
-            }
+            if (_busySel || PortfoliosListBox.SelectedItem is not Portfolio p) return;
+            _busySel = true;
+            try { new PortfolioWindow(_portfolios.BuildPortfolioSummary(p.Id, p.PortfolioName)) { Owner = this }.ShowDialog(); }
+            finally { PortfoliosListBox.SelectedItem = null; _busySel = false; }
         }
 
-        private void LoadPortfolios()
+        // פתיחת חלון מניה מלא בלחיצה כפולה על כרטיס התצוגה המקדימה
+        private void OnCardClick(object sender, MouseButtonEventArgs e)
         {
-            PortfoliosListBox.Items.Clear();
+            if (e.ClickCount >= 2 && _selectedStock != null)
+                new StockWindow(_selectedStock) { Owner = this }.Show();
+        }
 
-            if (_currentUser == null)
-            {
-                return;
-            }
+        // חיפוש הצעות אוטומטי עם השהיית 250ms, ביטול בקשות קודמות וסינון ל-EQUITY ו-ETF (עד 8)
+        private async void OnSearchChanged(object sender, TextChangedEventArgs e)
+        {
+            if (_updatingBox) return;
+            _cts?.Cancel();
 
+            string q = StockSearchBox.Text?.Trim();
+            if (string.IsNullOrWhiteSpace(q)) { SuggestionsPopup.IsOpen = false; return; }
+
+            var cts = new CancellationTokenSource();
+            _cts = cts;
             try
             {
-                List<Portfolio> portfolios = _portfolioViewModel.GetUserPortfolios(_currentUser.Id);
-                foreach (Portfolio p in portfolios)
-                {
-                    PortfoliosListBox.Items.Add(BuildPortfolioListItem(p));
-                }
+                await Task.Delay(250, cts.Token);
+                var list = await _stocks.SearchTickersAsync(q);
+                if (cts.IsCancellationRequested) return;
+
+                var filtered = list.Where(x => x.Type?.Trim().ToUpperInvariant() is "EQUITY" or "ETF").Take(8).ToList();
+                SuggestionsListBox.ItemsSource = filtered;
+                SuggestionsPopup.IsOpen = filtered.Count > 0;
             }
-            catch (Exception ex)
-            {
-                MessageBox.Show($"שגיאה בטעינת התיקים: {ex.Message}", "שגיאה", MessageBoxButton.OK, MessageBoxImage.Error);
-            }
+            catch (OperationCanceledException) { }
         }
 
-        private ListBoxItem BuildPortfolioListItem(Portfolio p)
+        // הפעלת טעינת מניה בלחיצת Enter בתיבת החיפוש
+        private void OnSearchKeyDown(object sender, KeyEventArgs e)
         {
-            Grid grid = new Grid();
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-
-            TextBlock nameBlock = new TextBlock
-            {
-                Text = p.PortfolioName,
-                Foreground = Brushes.White,
-                FontSize = 13,
-                FontWeight = FontWeights.Bold,
-                VerticalAlignment = VerticalAlignment.Center
-            };
-
-            TextBlock balanceBlock = new TextBlock
-            {
-                Text = $"${p.CurrentBalance:N2}",
-                Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#E0E6ED")),
-                FontSize = 13,
-                FontFamily = new FontFamily("Consolas"),
-                FontWeight = FontWeights.Bold,
-                VerticalAlignment = VerticalAlignment.Center,
-                Margin = new Thickness(15, 0, 0, 0)
-            };
-
-            Grid.SetColumn(nameBlock, 0);
-            Grid.SetColumn(balanceBlock, 1);
-            grid.Children.Add(nameBlock);
-            grid.Children.Add(balanceBlock);
-
-            Border border = new Border
-            {
-                Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#0C121F")),
-                BorderBrush = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#1F2633")),
-                BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(4),
-                Padding = new Thickness(12, 10, 12, 10),
-                Child = grid
-            };
-
-            return new ListBoxItem
-            {
-                Tag = p,
-                Padding = new Thickness(0),
-                Margin = new Thickness(0, 3, 0, 3),
-                Cursor = Cursors.Hand,
-                Content = border
-            };
+            if (e.Key != Key.Enter) return;
+            e.Handled = true;
+            _ = LoadStock(StockSearchBox.Text?.Trim());
         }
 
-        private void PortfoliosListBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        // בחירת הצעה מהרשימה: מעדכן את התיבה בלי להפעיל חיפוש נוסף וטוען את המניה הנבחרת
+        private void OnPickSuggestion(object sender, SelectionChangedEventArgs e)
         {
-            if (_isHandlingSelection)
-            {
-                return;
-            }
+            if (SuggestionsListBox.SelectedItem is not StockSuggestion chosen) return;
+            _updatingBox = true;
+            StockSearchBox.Text = chosen.Symbol;
+            SuggestionsPopup.IsOpen = false;
+            SuggestionsListBox.SelectedItem = null;
+            _updatingBox = false;
+            _ = LoadStock(chosen.Symbol);
+        }
 
-            if (PortfoliosListBox.SelectedItem is ListBoxItem selectedItem && selectedItem.Tag is Portfolio selectedPortfolio)
+        // טוען את נתוני המניה והפרטים החיים ומציג אותם בכרטיס התצוגה המקדימה
+        private async Task LoadStock(string query)
+        {
+            if (_loadingStock || string.IsNullOrWhiteSpace(query)) return;
+            _loadingStock = true;
+            SuggestionsPopup.IsOpen = false;
+            try
             {
-                _isHandlingSelection = true;
-                try
-                {
-                    PortfolioSummaryResult summary = _portfolioViewModel.BuildPortfolioSummary(selectedPortfolio.Id, selectedPortfolio.PortfolioName);
-                    PortfolioWindow portfolioWin = new PortfolioWindow(summary);
-                    portfolioWin.Owner = this;
-                    portfolioWin.ShowDialog();
-                }
-                catch (Exception ex)
-                {
-                    MessageBox.Show($"שגיאה בפתיחת התיק: {ex.Message}", "שגיאה", MessageBoxButton.OK, MessageBoxImage.Error);
-                }
-                finally
-                {
-                    PortfoliosListBox.SelectedItem = null;
-                    _isHandlingSelection = false;
-                }
+                Stock s = await _stocks.GetOrFetchStockAsync(query);
+                if (s == null) return;
+
+                _selectedStock = s;
+                PreviewTickerText.Text = s.Symbol;
+                PreviewCompanyText.Text = s.CompanyName;
+                PreviewPriceText.Text = $"${s.CurrentPrice:N2}";
+                PreviewMetaText.Text = $"מטבע: {s.Currency ?? "USD"}";
+
+                var d = await _stocks.LoadFullStockDetailsAsync(s, 30);
+                if (d?.LivePrice > 0) PreviewPriceText.Text = $"${d.LivePrice:N2}";
+                if (d?.Candles is { Count: > 0 })
+                    PreviewMetaText.Text = $"מטבע: {s.Currency ?? "USD"}";
             }
+            finally { _loadingStock = false; }
         }
     }
 }
