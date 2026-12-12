@@ -1,52 +1,34 @@
-﻿using Microsoft.Data.Sqlite;
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
+using System.IO;
+using Microsoft.Data.Sqlite;
 
 namespace Investment_Platform_Project.ViewModel
 {
-    // שכבת הגישה למסד הנתונים SQLite — מספקת חיבורים והרצת שאילתות פרמטריות
     public class DataBaseConnector
     {
-        // מחרוזת החיבור לקובץ מסד הנתונים המקומי
-        private string connectionString = @"Data Source=C:\Users\Kobi Shemer\Documents\Investment Project DB\Investment Project DataBase Updated.db;";
+        private readonly string _connectionString =
+            $"Data Source={Path.Combine(System.AppContext.BaseDirectory, "Data", "Investment Project DataBase Updated.db")};";
 
-        // הרצת שאילתות שינוי נתונים (INSERT / UPDATE / DELETE)
         public void ExecuteNonQuery(string query, Dictionary<string, object> parameters)
         {
-            using (SqliteConnection connection = new SqliteConnection(connectionString))
-            {
-                connection.Open();
-                using (SqliteCommand command = new SqliteCommand(query, connection))
-                {
-                    foreach (KeyValuePair<string, object> param in parameters)
-                    {
-                        command.Parameters.AddWithValue(param.Key, param.Value);
-                    }
-                    command.ExecuteNonQuery();
-                }
-            }
+            using var connection = new SqliteConnection(_connectionString);
+            connection.Open();
+            using var command = new SqliteCommand(query, connection);
+            foreach (var param in parameters)
+                command.Parameters.AddWithValue(param.Key, param.Value);
+            command.ExecuteNonQuery();
         }
 
-        // הרצת שאילתה שמחזירה ערך בודד (כגון COUNT או מזהה שנוצר)
         public object ExecuteScalar(string query, Dictionary<string, object> parameters)
         {
-            using (SqliteConnection connection = new SqliteConnection(connectionString))
-            {
-                connection.Open();
-                using (SqliteCommand command = new SqliteCommand(query, connection))
-                {
-                    foreach (KeyValuePair<string, object> param in parameters)
-                    {
-                        command.Parameters.AddWithValue(param.Key, param.Value);
-                    }
-                    return command.ExecuteScalar();
-                }
-            }
+            using var connection = new SqliteConnection(_connectionString);
+            connection.Open();
+            using var command = new SqliteCommand(query, connection);
+            foreach (var param in parameters)
+                command.Parameters.AddWithValue(param.Key, param.Value);
+            return command.ExecuteScalar();
         }
 
-        // יצירת אובייקט חיבור חדש לשימוש בשאילתות קריאה מורכבות
-        public SqliteConnection GetConnection()
-        {
-            return new SqliteConnection(connectionString);
-        }
+        public SqliteConnection GetConnection() => new SqliteConnection(_connectionString);
     }
 }

@@ -6,7 +6,7 @@
         private int portfolioId; // מזהה התיק
         private string currency; // מטבע היתרה
         private double initialBalance; // יתרה התחלתית
-        private double currentBalance; // יתרה פנויה למסחר
+        private double currentBalance; // שווי התיק
         private double totalDeposits; // סך הפקדות
         private double totalWithdrawals; // סך משיכות
         private double realizedProfit; // רווח/הפסד ממומש

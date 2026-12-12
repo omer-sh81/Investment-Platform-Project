@@ -1,5 +1,4 @@
-﻿// Views\ManagerWindow.xaml.cs
-using System;
+﻿using System;
 using System.Collections.ObjectModel;
 using System.Windows;
 using System.Windows.Controls;
@@ -23,10 +22,20 @@ namespace Investment_Platform_Project.Views
             InitializeComponent();
             ClientChatList.ItemsSource = _chatMsgs;
 
-            int? rawId = _managerVm.ExtractManagerId(managerContext);
-            if (rawId.HasValue)
+            int? managerId = null;
+
+            if (managerContext is int id && id > 0)
             {
-                _manager = _managerVm.GetManager(rawId.Value, includeClients: false) ?? (managerContext as Manager);
+                managerId = id;
+            }
+            else if (managerContext is User user && user.Id > 0)
+            {
+                managerId = user.Id;
+            }
+
+            if (managerId.HasValue)
+            {
+                _manager = _managerVm.GetManager(managerId.Value, includeClients: false);
             }
 
             Loaded += (_, _) => LoadClients();

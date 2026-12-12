@@ -6,17 +6,7 @@
         FlowDirection="RightToLeft" Background="#0B0E14" FontFamily="Segoe UI">
 
     <Grid>
-        <Canvas Opacity="0.5">
-            <Canvas.Effect>
-                <BlurEffect Radius="20" KernelType="Gaussian"/>
-            </Canvas.Effect>
-            <Line Stroke="#089981" StrokeThickness="4" X1="80" Y1="100" X2="80" Y2="350"/>
-            <Rectangle Fill="#089981" Width="40" Height="150" Canvas.Left="60" Canvas.Top="150" RadiusX="2" RadiusY="2"/>
-            <Line Stroke="#F23645" StrokeThickness="4" X1="200" Y1="50" X2="200" Y2="280"/>
-            <Rectangle Fill="#F23645" Width="40" Height="180" Canvas.Left="180" Canvas.Top="80" RadiusX="2" RadiusY="2"/>
-            <Line Stroke="#089981" StrokeThickness="4" X1="320" Y1="200" X2="320" Y2="450"/>
-            <Rectangle Fill="#089981" Width="40" Height="100" Canvas.Left="300" Canvas.Top="250" RadiusX="2" RadiusY="2"/>
-        </Canvas>
+        
 
         <Border Width="340" Background="#CC1E222D" CornerRadius="8" BorderBrush="#33FFFFFF" BorderThickness="1" Margin="20">
             <StackPanel Margin="25">
@@ -47,9 +37,9 @@
                 <TextBox x:Name="EmailBox" Height="32" Background="#131722" Foreground="White" BorderBrush="#2A2E39" Margin="0,0,0,10"/>
 
                 <TextBlock Text="תפקיד" Foreground="#A0A0A0" Margin="0,0,0,5"/>
-                <ComboBox x:Name="RoleComboBox" Height="32" Background="#131722" Foreground="Black" BorderBrush="#2A2E39" Margin="0,0,0,10">
-                    <ComboBoxItem Content="Client"/>
-                    <ComboBoxItem Content="Manager"/>
+                <ComboBox x:Name="RoleComboBox" Height="32" Background="#131722" BorderBrush="#2A2E39" Margin="0,0,0,10">
+                    <ComboBoxItem Content="Client" Background="#131722" Foreground="White" BorderBrush="#2A2E39" />
+                    <ComboBoxItem Content="Manager" Background="#131722" Foreground="White" BorderBrush="#2A2E39"/>
                 </ComboBox>
 
                 <TextBlock Text="סיסמה" Foreground="#A0A0A0" Margin="0,0,0,5"/>
@@ -64,7 +54,7 @@
                         <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
 
-                    <Button Grid.Column="0" Click="RegisterButton_Click" Content="הירשם" Height="38" Background="#089981" Foreground="White" FontWeight="Bold"/>
+                    <Button Grid.Column="0" Click="RegisterButton_Click" Content="הירשם" Height="38" Background="#2962FF" Foreground="White" FontWeight="Bold"/>
                     <Button Grid.Column="2" Click="CancelButton_Click" Content="ביטול" Height="38" Background="#2A2E39" Foreground="White"/>
                 </Grid>
             </StackPanel>

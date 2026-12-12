@@ -6,11 +6,9 @@ using Microsoft.Data.Sqlite;
 
 namespace Investment_Platform_Project.ViewModel
 {
-    // שירות גנרי לניהול רשומות ChatMessages במסד הנתונים ללא תלות בישויות Client או Manager
     public class ChatService
     {
         private readonly DataBaseConnector _db = new DataBaseConnector();
-        private static bool _initialized;
 
         private SqliteConnection OpenConn()
         {
@@ -21,57 +19,30 @@ namespace Investment_Platform_Project.ViewModel
             return conn;
         }
 
-        private void EnsureInitialized()
+        private static string FormatTime(string raw)
         {
-            if (_initialized) return;
-            using var conn = OpenConn();
-            using var cmd = new SqliteCommand(@"
-                CREATE TABLE IF NOT EXISTS ChatMessages (
-                    Id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    ClientId INTEGER NOT NULL,
-                    ManagerId INTEGER NOT NULL DEFAULT 0,
-                    Sender TEXT NOT NULL,
-                    MessageText TEXT NOT NULL,
-                    SentAt TEXT NOT NULL
-                );", conn);
-            cmd.ExecuteNonQuery();
-            _initialized = true;
+            if (DateTime.TryParse(raw, CultureInfo.InvariantCulture, DateTimeStyles.None, out var dt))
+            {
+                return dt.ToString("HH:mm");
+            }
+
+            return raw;
         }
 
-        private static string FormatTime(string raw) =>
-            DateTime.TryParse(raw, CultureInfo.InvariantCulture, DateTimeStyles.None, out var dt)
-                ? dt.ToString("HH:mm")
-                : raw;
-
-        public List<ChatMessage> GetMessagesByClient(int clientId)
+        public List<ChatMessage> GetMessagesById(int id, string column)
         {
-            EnsureInitialized();
             using var conn = OpenConn();
-            using var cmd = new SqliteCommand(@"
-                SELECT Id, ClientId, ManagerId, Sender, MessageText, SentAt
-                FROM ChatMessages
-                WHERE ClientId = @cId
-                ORDER BY Id ASC", conn);
-            cmd.Parameters.AddWithValue("@cId", clientId);
-            return ReadAll(cmd);
-        }
-
-        public List<ChatMessage> GetMessagesByManager(int managerId)
-        {
-            EnsureInitialized();
-            using var conn = OpenConn();
-            using var cmd = new SqliteCommand(@"
-                SELECT Id, ClientId, ManagerId, Sender, MessageText, SentAt
-                FROM ChatMessages
-                WHERE ManagerId = @mId
-                ORDER BY Id ASC", conn);
-            cmd.Parameters.AddWithValue("@mId", managerId);
+            using var cmd = new SqliteCommand(@$"
+        SELECT Id, ClientId, ManagerId, Sender, MessageText, SentAt
+        FROM ChatMessages
+        WHERE {column} = @id
+        ORDER BY Id ASC", conn);
+            cmd.Parameters.AddWithValue("@id", id);
             return ReadAll(cmd);
         }
 
         public List<ChatMessage> GetMessagesForManagerAndClient(int managerId, int clientId)
         {
-            EnsureInitialized();
             using var conn = OpenConn();
             using var cmd = new SqliteCommand(@"
                 SELECT Id, ClientId, ManagerId, Sender, MessageText, SentAt
@@ -85,7 +56,6 @@ namespace Investment_Platform_Project.ViewModel
 
         public ChatMessage InsertMessage(int clientId, int managerId, string senderName, string text)
         {
-            EnsureInitialized();
             string clean = text.Trim();
             string nowDisplay = DateTime.Now.ToString("HH:mm");
             string nowDb = DateTime.Now.ToString("yyyy-MM-dd HH:mm");
