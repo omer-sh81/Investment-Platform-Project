@@ -13,6 +13,7 @@ using SkiaSharp;
 
 namespace Investment_Platform_Project.Views
 {
+    // חלון פירוט תיק השקעות: מציג סיכום ביצועים, גרף עוגה סקטוריאלי ופירוט מניות במעבר עכבר
     public partial class PortfolioWindow : Window
     {
         private readonly PortfolioSummaryResult _data;
@@ -26,6 +27,7 @@ namespace Investment_Platform_Project.Views
             RenderPieChart();
         }
 
+        // הצגת נתוני הסיכום הכלליים של התיק (שווי, תשואה, רווח/הפסד)
         private void RenderSummary()
         {
             string title = string.IsNullOrWhiteSpace(_data.PortfolioName) ? "תיק השקעות" : _data.PortfolioName;
@@ -43,6 +45,7 @@ namespace Investment_Platform_Project.Views
             SetSignedText(DailyChangeText, 0, "$0.00 (0.00%)");
         }
 
+        // בניית גרף העוגה (LiveCharts2) וחיבור אירועי מעבר עכבר לכל סקטור
         private void RenderPieChart()
         {
             if (!_data.HasHoldings || _data.Sectors.Count == 0)
@@ -95,6 +98,7 @@ namespace Investment_Platform_Project.Views
             SectorPieChart.Series = series;
         }
 
+        // החלפת הפאנל הימני לרשימת המניות המרכיבות את הסקטור שעליו עומד העכבר
         private void ShowSectorStocks(SectorSliceResult sector)
         {
             DefaultSummaryPanel.Visibility = Visibility.Collapsed;

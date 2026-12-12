@@ -4,6 +4,7 @@ using Investment_Platform_Project.Model;
 
 namespace Investment_Platform_Project.Views
 {
+    // חלון ההתחברות הראשי למערכת — מנתב למסוף מנהל או למסוף לקוח לפי סוג המשתמש
     public partial class LoginWindow : Window
     {
         private LoginViewModel viewModel = new LoginViewModel();
@@ -23,16 +24,13 @@ namespace Investment_Platform_Project.Views
             if (loggedInUser != null)
             {
                 ErrorTextBlock.Text = "";
-                MessageBox.Show($"התחברת בהצלחה!  {loggedInUser.FName}", "התחברות");
                 if (loggedInUser is Manager)
                 {
-                    ManagerWindow managerWindow = new ManagerWindow();
-                    managerWindow.Show();
+                    new ManagerWindow(loggedInUser).Show();
                 }
                 else
                 {
-                    ClientWindow clientWindow = new ClientWindow(loggedInUser); // <-- השינוי כאן!
-                    clientWindow.Show();
+                    new ClientWindow(loggedInUser).Show();
                 }
                 this.Close();
             }
@@ -44,8 +42,7 @@ namespace Investment_Platform_Project.Views
 
         private void ShowRegisterWin(object sender, RoutedEventArgs e)
         {
-            RegisterWindow registerWindow = new RegisterWindow();
-            registerWindow.Show();
+            new RegisterWindow().Show();
             this.Close();
         }
     }

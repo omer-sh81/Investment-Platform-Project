@@ -49,13 +49,11 @@
                                 <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
 
-                            <!-- צד ימין: שווי תיק כולל -->
                             <StackPanel Grid.Column="0" HorizontalAlignment="Left">
                                 <TextBlock Text="שווי תיק כולל" Foreground="#8F9CAE" FontSize="12" />
-                                <TextBlock x:Name="TotalValueText" Text="$0.00" Foreground="White" FontSize="28" FontFamily="Consolas" FontWeight="Bold"  Margin="0,4,0,0"/>
+                                <TextBlock x:Name="TotalValueText" Text="$0.00" Foreground="White" FontSize="28" FontFamily="Consolas" FontWeight="Bold" Margin="0,4,0,0"/>
                             </StackPanel>
 
-                            <!-- צד שמאל: תשואה כוללת -->
                             <StackPanel Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Left" Margin="20,0,0,0">
                                 <TextBlock Text="תשואה כוללת" Foreground="#8F9CAE" FontSize="11" HorizontalAlignment="Left"/>
                                 <TextBlock x:Name="TotalReturnText" Text="0.00%" Foreground="#00E676" FontSize="18" FontFamily="Consolas" FontWeight="Bold" HorizontalAlignment="Left" Margin="0,4,0,0"/>

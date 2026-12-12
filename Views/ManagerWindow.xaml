@@ -8,39 +8,16 @@
     <Grid Margin="12">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
-            <!-- סרגל עליון -->
             <RowDefinition Height="*"/>
-            <!-- שורה עליונה -->
             <RowDefinition Height="*"/>
-            <!-- שורה תחתונה -->
         </Grid.RowDefinitions>
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="*"/>
-            <!-- ימין (RTL) -->
             <ColumnDefinition Width="*"/>
-            <!-- שמאל (RTL) -->
         </Grid.ColumnDefinitions>
 
         <!-- סרגל עליון -->
-        <Border Grid.Row="0" Grid.ColumnSpan="2" Background="#0C101A" BorderBrush="#1F2633" BorderThickness="0,0,0,1" Padding="15,8" Margin="6,0,6,10" CornerRadius="4">
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="Auto"/>
-                </Grid.ColumnDefinitions>
-
-                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                    <Ellipse Width="8" Height="8" Fill="#FF3860" Margin="0,0,8,0"/>
-                    <TextBlock x:Name="ManagerHeaderText" Text="מסוף מנהל // MANAGER CONSOLE" Foreground="#FF3860" FontSize="12" FontFamily="Consolas" FontWeight="Bold"/>
-                </StackPanel>
-
-                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock Text="שרת DB: מחובר" Foreground="#00E676" FontSize="11" FontWeight="Bold" Margin="15,0,0,0"/>
-                    <TextBlock Text="S&amp;P 500 +0.68%" Foreground="#8F9CAE" FontSize="11" FontFamily="Consolas" Margin="15,0,0,0"/>
-                </StackPanel>
-            </Grid>
-        </Border>
-
+        
         <!-- רביע 1 (ימין למעלה): צ'אט עם הלקוח -->
         <Border Grid.Row="1" Grid.Column="0" Background="#090D14" BorderBrush="#141D2B" BorderThickness="1" CornerRadius="4" Margin="6" Padding="12">
             <DockPanel>
@@ -50,7 +27,7 @@
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
                     <TextBlock Grid.Column="0" Text="צ'אט עם לקוח // CLIENT CHAT" Foreground="White" FontSize="13" FontWeight="Bold"/>
-                    <TextBlock x:Name="ActiveChatClientText" Grid.Column="1" Text="שיחה עם: ישראל ישראלי" Foreground="#24B6F7" FontSize="11" FontWeight="Bold" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="ActiveChatClientText" Grid.Column="1" Text="בחר לקוח מהרשימה" Foreground="#24B6F7" FontSize="11" FontWeight="Bold" VerticalAlignment="Center"/>
                 </Grid>
 
                 <!-- שורת שליחת הודעה ללקוח -->
@@ -59,72 +36,69 @@
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
-                    <TextBox x:Name="ClientChatInput" Grid.Column="0" Height="32" Background="#0C121F" Foreground="White" BorderBrush="#1F2633" Padding="8,5" VerticalContentAlignment="Center"/>
-                    <Button x:Name="SendClientMsgBtn" Grid.Column="1" Content="שלח" Width="65" Height="32" Margin="8,0,0,0" Background="#0E1624" BorderBrush="#24B6F7" BorderThickness="1" Foreground="#24B6F7" FontWeight="Bold" Cursor="Hand"/>
+                    <TextBox x:Name="ClientChatInput" Grid.Column="0" Height="32" Background="#0C121F" Foreground="White" BorderBrush="#1F2633" Padding="8,5" VerticalContentAlignment="Center" KeyDown="OnClientChatKeyDown"/>
+                    <Button x:Name="SendClientMsgBtn" Grid.Column="1" Content="שלח" Width="65" Height="32" Margin="8,0,0,0" Background="#0E1624" BorderBrush="#24B6F7" BorderThickness="1" Foreground="#24B6F7" FontWeight="Bold" Cursor="Hand" Click="OnSendClientMsgClick"/>
                 </Grid>
 
                 <!-- היסטוריית צ'אט מול הלקוח -->
                 <ListBox x:Name="ClientChatList" Background="#070A0F" BorderBrush="#141D2B" HorizontalContentAlignment="Stretch" Padding="4">
-                    <ListBoxItem Padding="4">
-                        <Border Background="#0E1524" BorderBrush="#1F2633" BorderThickness="1" CornerRadius="4" Padding="8">
-                            <StackPanel>
-                                <TextBlock Text="ישראל ישראלי • 10:12" Foreground="#00E676" FontSize="10" FontWeight="Bold"/>
-                                <TextBlock Text="היי, אשמח לשמוע מה דעתך על הגדלת החשיפה למניות טכנולוגיה השבוע." Foreground="White" FontSize="12" TextWrapping="Wrap" Margin="0,3,0,0"/>
-                            </StackPanel>
-                        </Border>
-                    </ListBoxItem>
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <Border Background="#0E1524" BorderBrush="#1F2633" BorderThickness="1" CornerRadius="4" Padding="8" Margin="0,2">
+                                <StackPanel>
+                                    <TextBlock Foreground="#00E676" FontSize="10" FontWeight="Bold">
+                                        <Run Text="{Binding Sender}"/>
+                                        <Run Text=" • "/>
+                                        <Run Text="{Binding Time}"/>
+                                    </TextBlock>
+                                    <TextBlock Text="{Binding Text}" Foreground="White" FontSize="12" TextWrapping="Wrap" Margin="0,3,0,0"/>
+                                </StackPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
                 </ListBox>
             </DockPanel>
         </Border>
 
-        <!-- רביע 2 (שמאל למעלה): רשימת הלקוחות של המנהל (לחיצה כפולה פותחת דף לקוח) -->
+        <!-- רביע 2 (שמאל למעלה): רשימת הלקוחות של המנהל -->
         <Border Grid.Row="1" Grid.Column="1" Background="#090D14" BorderBrush="#141D2B" BorderThickness="1" CornerRadius="4" Margin="6" Padding="12">
             <DockPanel>
                 <TextBlock DockPanel.Dock="Top" Text="הלקוחות שלי // MANAGED CLIENTS" Foreground="White" FontSize="13" FontWeight="Bold" Margin="0,0,0,10"/>
+                <TextBlock DockPanel.Dock="Bottom" Text="לחיצה אחת פותחת צ'אט • לחיצה כפולה פותחת דף לקוח ⤢" Foreground="#24B6F7" FontSize="10" HorizontalAlignment="Center" Margin="0,8,0,0"/>
 
-                <!-- רמז תחתון ללחיצה כפולה -->
-                <TextBlock DockPanel.Dock="Bottom" Text="לחיצה כפולה על לקוח לפתיחת דף הלקוח ⤢" Foreground="#24B6F7" FontSize="10" HorizontalAlignment="Center" Margin="0,8,0,0"/>
-
-                <ListBox x:Name="ClientsListBox" Background="#070A0F" BorderBrush="#141D2B" HorizontalContentAlignment="Stretch" Padding="4">
-                    <!-- לקוח לדוגמה 1 -->
-                    <ListBoxItem Padding="0" Margin="0,3" Cursor="Hand">
-                        <Border Background="#0C121F" BorderBrush="#1F2633" BorderThickness="1" CornerRadius="4" Padding="12,10">
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="Auto"/>
-                                </Grid.ColumnDefinitions>
-                                <StackPanel Grid.Column="0">
-                                    <TextBlock Text="ישראל ישראלי" Foreground="White" FontSize="13" FontWeight="Bold"/>
-                                    <TextBlock Text="ID #1042 • 3 תיקים פעילים" Foreground="#8F9CAE" FontSize="10" FontFamily="Consolas"/>
+                <ListBox x:Name="ClientsListBox"
+                         Background="#070A0F"
+                         BorderBrush="#141D2B"
+                         HorizontalContentAlignment="Stretch"
+                         Padding="4"
+                         SelectionChanged="OnClientSelectionChanged">
+                    <ListBox.ItemContainerStyle>
+                        <Style TargetType="ListBoxItem">
+                            <Setter Property="Padding" Value="0"/>
+                            <Setter Property="Margin" Value="0,3"/>
+                            <Setter Property="Cursor" Value="Hand"/>
+                            <EventSetter Event="MouseDoubleClick" Handler="OnClientItemDoubleClick"/>
+                        </Style>
+                    </ListBox.ItemContainerStyle>
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <Border Background="#0C121F" BorderBrush="#1F2633" BorderThickness="1" CornerRadius="4" Padding="12,8">
+                                <StackPanel>
+                                    <TextBlock Foreground="White" FontSize="13" FontWeight="Bold">
+                                        <Run Text="{Binding FName}"/>
+                                        <Run Text=" "/>
+                                        <Run Text="{Binding LName}"/>
+                                    </TextBlock>
+                                    <TextBlock Foreground="#8F9CAE" FontSize="10" FontFamily="Consolas">
+                                        <Run Text="User ID #"/>
+                                        <Run Text="{Binding Id}"/>
+                                        <Run Text=" • "/>
+                                        <Run Text="{Binding Username}"/>
+                                    </TextBlock>
                                 </StackPanel>
-                                <StackPanel Grid.Column="1" HorizontalAlignment="Left" VerticalAlignment="Center">
-                                    <TextBlock Text="$45,200.00" Foreground="#00E676" FontSize="13" FontFamily="Consolas" FontWeight="Bold" HorizontalAlignment="Left"/>
-                                    <TextBlock Text="+4.2% ▲" Foreground="#00E676" FontSize="10" FontFamily="Consolas" HorizontalAlignment="Left"/>
-                                </StackPanel>
-                            </Grid>
-                        </Border>
-                    </ListBoxItem>
-
-                    <!-- לקוח לדוגמה 2 -->
-                    <ListBoxItem Padding="0" Margin="0,3" Cursor="Hand">
-                        <Border Background="#0C121F" BorderBrush="#1F2633" BorderThickness="1" CornerRadius="4" Padding="12,10">
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="Auto"/>
-                                </Grid.ColumnDefinitions>
-                                <StackPanel Grid.Column="0">
-                                    <TextBlock Text="רוני כהן" Foreground="White" FontSize="13" FontWeight="Bold"/>
-                                    <TextBlock Text="ID #1043 • 2 תיקים פעילים" Foreground="#8F9CAE" FontSize="10" FontFamily="Consolas"/>
-                                </StackPanel>
-                                <StackPanel Grid.Column="1" HorizontalAlignment="Left" VerticalAlignment="Center">
-                                    <TextBlock Text="$18,650.00" Foreground="#E0E6ED" FontSize="13" FontFamily="Consolas" FontWeight="Bold" HorizontalAlignment="Left"/>
-                                    <TextBlock Text="-1.1% ▼" Foreground="#FF3860" FontSize="10" FontFamily="Consolas" HorizontalAlignment="Left"/>
-                                </StackPanel>
-                            </Grid>
-                        </Border>
-                    </ListBoxItem>
+                            </Border>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
                 </ListBox>
             </DockPanel>
         </Border>
@@ -141,7 +115,6 @@
                     <Ellipse Grid.Column="1" Width="8" Height="8" Fill="#B388FF" VerticalAlignment="Center"/>
                 </Grid>
 
-                <!-- שורת שליחת שאלה ל-AI -->
                 <Grid DockPanel.Dock="Bottom" Margin="0,10,0,0">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>
@@ -151,7 +124,6 @@
                     <Button x:Name="SendAiMsgBtn" Grid.Column="1" Content="שאל AI" Width="65" Height="32" Margin="8,0,0,0" Background="#161026" BorderBrush="#B388FF" BorderThickness="1" Foreground="#B388FF" FontWeight="Bold" Cursor="Hand"/>
                 </Grid>
 
-                <!-- היסטוריית שיחה עם ה-AI -->
                 <ListBox x:Name="AiChatList" Background="#070A0F" BorderBrush="#1E1833" HorizontalContentAlignment="Stretch" Padding="4">
                     <ListBoxItem Padding="4">
                         <Border Background="#120E1F" BorderBrush="#2D224A" BorderThickness="1" CornerRadius="4" Padding="8">
@@ -170,7 +142,6 @@
             <DockPanel>
                 <TextBlock DockPanel.Dock="Top" Text="חיפוש מניה // STOCK LOOKUP" Foreground="White" FontSize="13" FontWeight="Bold" Margin="0,0,0,10"/>
 
-                <!-- שורת חיפוש מניה -->
                 <Grid DockPanel.Dock="Top" Margin="0,0,0,10">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>
@@ -180,7 +151,6 @@
                     <Button x:Name="SearchStockBtn" Grid.Column="1" Content="חפש" Width="65" Height="32" Margin="8,0,0,0" Background="#0E1E1C" BorderBrush="#00E676" BorderThickness="1" Foreground="#00E676" FontWeight="Bold" Cursor="Hand"/>
                 </Grid>
 
-                <!-- כרטיס תצוגת מניה (מוכן לאירוע לחיצה כפולה) -->
                 <Border x:Name="StockPreviewCard" Background="#0C121F" BorderBrush="#1F2633" BorderThickness="1" CornerRadius="4" Padding="12" Cursor="Hand">
                     <Grid>
                         <Grid.RowDefinitions>
@@ -189,7 +159,6 @@
                             <RowDefinition Height="Auto"/>
                         </Grid.RowDefinitions>
 
-                        <!-- כותרת מניה ומחיר -->
                         <Grid Grid.Row="0" Margin="0,0,0,8">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*"/>
@@ -205,12 +174,10 @@
                             </StackPanel>
                         </Grid>
 
-                        <!-- אזור מוכן לגרף ScottPlot בעתיד -->
                         <Border x:Name="MiniChartContainer" Grid.Row="1" Background="#070A0F" BorderBrush="#141D2B" BorderThickness="1" CornerRadius="3" Margin="0,4">
                             <TextBlock Text="[ כאן יוטמע גרף המניה מ-Yahoo Finance ]" Foreground="#5F6E82" FontSize="11" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
 
-                        <!-- רמז ללחיצה כפולה -->
                         <TextBlock Grid.Row="2" Text="לחיצה כפולה על הכרטיס לפתיחת דף מניה מלא ⤢" Foreground="#24B6F7" FontSize="10" HorizontalAlignment="Center" Margin="0,6,0,0"/>
                     </Grid>
                 </Border>

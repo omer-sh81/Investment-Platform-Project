@@ -6,6 +6,7 @@ using Investment_Platform_Project.Model;
 
 namespace Investment_Platform_Project.ViewModel
 {
+    // מודל תוצאה מסוכם של תיק השקעות עבור חלון פירוט התיק וגרף העוגה
     public class PortfolioSummaryResult
     {
         public string PortfolioName { get; set; }
@@ -18,6 +19,7 @@ namespace Investment_Platform_Project.ViewModel
         public List<SectorSliceResult> Sectors { get; set; } = new List<SectorSliceResult>();
     }
 
+    // מייצג פלח סקטור בודד בגרף העוגה כולל המניות המרכיבות אותו
     public class SectorSliceResult
     {
         public string Name { get; set; }
@@ -25,6 +27,7 @@ namespace Investment_Platform_Project.ViewModel
         public List<SectorStockResult> Stocks { get; set; } = new List<SectorStockResult>();
     }
 
+    // מייצג שורת מניה בודדת בתוך תצוגת פירוט הסקטור
     public class SectorStockResult
     {
         public string Symbol { get; set; }
@@ -34,10 +37,12 @@ namespace Investment_Platform_Project.ViewModel
         public double ChangePercent { get; set; }
     }
 
+    // ViewModel לניהול שליפת תיקים וחישוב ביצועים וחלוקה סקטוריאלית
     public class PortfolioViewModel
     {
         private readonly DataBaseConnector _connector = new DataBaseConnector();
 
+        // שליפת כל תיקי ההשקעות של משתמש מסוים כולל אובייקט PortfolioBalance מלא לכל תיק
         public List<Portfolio> GetUserPortfolios(int userId)
         {
             List<Portfolio> portfolios = new List<Portfolio>();
@@ -66,79 +71,58 @@ namespace Investment_Platform_Project.ViewModel
 
                 foreach (Portfolio p in portfolios)
                 {
-                    p.CurrentBalance = GetCurrentBalance(conn, p.Id);
+                    p.Balance = GetPortfolioBalance(conn, p.Id);
                 }
             }
 
             return portfolios;
         }
 
+        // חישוב סיכום מלא של תיק השקעות: שווי נוכחי, תשואה, רווח/הפסד והתפלגות לפי סקטורים
         public PortfolioSummaryResult BuildPortfolioSummary(int portfolioId, string fallbackName = "תיק השקעות")
         {
             string portfolioName = fallbackName;
-            double initialBalance = 0;
-            double currentBalance = 0;
+            PortfolioBalance balance;
             List<(Stock Stock, PortfolioAsset Asset)> holdings = new List<(Stock, PortfolioAsset)>();
 
             using (SqliteConnection conn = _connector.GetConnection())
             {
                 conn.Open();
 
-                string pQuery = "SELECT portfolio_name FROM Portfolios WHERE portfolio_id = @PortfolioId";
-                using (SqliteCommand cmd = new SqliteCommand(pQuery, conn))
+                using (SqliteCommand cmd = new SqliteCommand("SELECT portfolio_name FROM Portfolios WHERE portfolio_id = @PortfolioId", conn))
                 {
                     cmd.Parameters.AddWithValue("@PortfolioId", portfolioId);
-                    using (SqliteDataReader reader = cmd.ExecuteReader())
-                    {
-                        if (reader.Read())
-                        {
-                            portfolioName = reader.GetString(0);
-                        }
-                    }
+                    using var reader = cmd.ExecuteReader();
+                    if (reader.Read()) portfolioName = reader.GetString(0);
                 }
 
-                string bQuery = "SELECT InitialBalance, CurrentBalance FROM Portfolio_Balances WHERE portfolio_id = @PortfolioId";
-                using (SqliteCommand cmd = new SqliteCommand(bQuery, conn))
+                balance = GetPortfolioBalance(conn, portfolioId);
+
+                using (SqliteCommand cmd = new SqliteCommand("SELECT holding_id, stock_id, Quantity, AveragePurchasePrice FROM Portfolio_Assets WHERE portfolio_id = @PortfolioId", conn))
                 {
                     cmd.Parameters.AddWithValue("@PortfolioId", portfolioId);
-                    using (SqliteDataReader reader = cmd.ExecuteReader())
+                    using var reader = cmd.ExecuteReader();
+                    while (reader.Read())
                     {
-                        if (reader.Read())
-                        {
-                            if (!reader.IsDBNull(0)) initialBalance = reader.GetDouble(0);
-                            if (!reader.IsDBNull(1)) currentBalance = reader.GetDouble(1);
-                        }
-                    }
-                }
+                        double qty = reader.IsDBNull(2) ? 0 : reader.GetDouble(2);
+                        if (qty <= 0) continue;
 
-                string aQuery = "SELECT holding_id, stock_id, Quantity, AveragePurchasePrice FROM Portfolio_Assets WHERE portfolio_id = @PortfolioId";
-                using (SqliteCommand cmd = new SqliteCommand(aQuery, conn))
-                {
-                    cmd.Parameters.AddWithValue("@PortfolioId", portfolioId);
-                    using (SqliteDataReader reader = cmd.ExecuteReader())
-                    {
-                        while (reader.Read())
-                        {
-                            double qty = reader.IsDBNull(2) ? 0 : reader.GetDouble(2);
-                            if (qty <= 0) continue;
-
-                            double avgPrice = reader.IsDBNull(3) ? 0 : reader.GetDouble(3);
-                            PortfolioAsset asset = new PortfolioAsset(reader.GetInt32(0), portfolioId, reader.GetInt32(1), qty, avgPrice);
-                            Stock stock = GetStockById(conn, asset.StockId);
-                            if (stock != null)
-                            {
-                                holdings.Add((stock, asset));
-                            }
-                        }
+                        double avgPrice = reader.IsDBNull(3) ? 0 : reader.GetDouble(3);
+                        var asset = new PortfolioAsset(reader.GetInt32(0), portfolioId, reader.GetInt32(1), qty, avgPrice);
+                        Stock stock = GetStockById(conn, asset.StockId);
+                        if (stock != null) holdings.Add((stock, asset));
                     }
                 }
             }
 
+            double initialBalance = balance.InitialBalance;
+            double currentBalance = balance.CurrentBalance;
             double investedAmount = holdings.Sum(x => x.Asset.Quantity * x.Asset.AveragePurchasePrice);
             double profitLoss = currentBalance - initialBalance;
             double baseAmount = initialBalance > 0 ? initialBalance : (investedAmount > 0 ? investedAmount : 1);
             double returnPercent = (profitLoss / baseAmount) * 100.0;
 
+            // קיבוץ האחזקות לפי סקטור וחישוב משקל יחסי
             var grouped = holdings
                 .GroupBy(x => string.IsNullOrWhiteSpace(x.Stock.Sector) ? "General" : x.Stock.Sector)
                 .Select(g => new
@@ -180,40 +164,45 @@ namespace Investment_Platform_Project.ViewModel
             };
         }
 
-        private double GetCurrentBalance(SqliteConnection conn, int portfolioId)
+        // שליפת רשומת PortfolioBalance מלאה מטבלת Portfolio_Balances
+        private PortfolioBalance GetPortfolioBalance(SqliteConnection conn, int portfolioId)
         {
-            string query = "SELECT CurrentBalance FROM Portfolio_Balances WHERE portfolio_id = @PortfolioId";
-            using (SqliteCommand cmd = new SqliteCommand(query, conn))
+            using var cmd = new SqliteCommand(
+                "SELECT InitialBalance, CurrentBalance FROM Portfolio_Balances WHERE portfolio_id = @PortfolioId", conn);
+            cmd.Parameters.AddWithValue("@PortfolioId", portfolioId);
+
+            using var reader = cmd.ExecuteReader();
+            if (reader.Read())
             {
-                cmd.Parameters.AddWithValue("@PortfolioId", portfolioId);
-                object result = cmd.ExecuteScalar();
-                return (result == null || result == DBNull.Value) ? 0 : Convert.ToDouble(result);
+                double initBal = reader.IsDBNull(0) ? 0 : reader.GetDouble(0);
+                double currBal = reader.IsDBNull(1) ? 0 : reader.GetDouble(1);
+                return new PortfolioBalance
+                {
+                    PortfolioId = portfolioId,
+                    Currency = "USD",
+                    InitialBalance = initBal,
+                    CurrentBalance = currBal
+                };
             }
+
+            return new PortfolioBalance { PortfolioId = portfolioId, Currency = "USD" };
         }
 
         private Stock GetStockById(SqliteConnection conn, int stockId)
         {
-            string query = "SELECT Symbol, CompanyName, Sector, Currency, CurrentPrice FROM Stocks WHERE stock_id = @StockId";
-            using (SqliteCommand cmd = new SqliteCommand(query, conn))
+            using var cmd = new SqliteCommand("SELECT Symbol, CompanyName, Sector, Currency, CurrentPrice FROM Stocks WHERE stock_id = @StockId", conn);
+            cmd.Parameters.AddWithValue("@StockId", stockId);
+            using var reader = cmd.ExecuteReader();
+            if (reader.Read())
             {
-                cmd.Parameters.AddWithValue("@StockId", stockId);
-                using (SqliteDataReader reader = cmd.ExecuteReader())
-                {
-                    if (reader.Read())
-                    {
-                        string symbol = reader.IsDBNull(0) ? "" : reader.GetString(0);
-                        string name = reader.IsDBNull(1) ? "" : reader.GetString(1);
-                        string sector = reader.IsDBNull(2) ? "General" : reader.GetString(2);
-                        string currency = reader.IsDBNull(3) ? "USD" : reader.GetString(3);
-                        double price = reader.IsDBNull(4) ? 0 : reader.GetDouble(4);
+                string symbol = reader.IsDBNull(0) ? "" : reader.GetString(0);
+                string name = reader.IsDBNull(1) ? "" : reader.GetString(1);
+                string sector = reader.IsDBNull(2) ? "General" : reader.GetString(2);
+                string currency = reader.IsDBNull(3) ? "USD" : reader.GetString(3);
+                double price = reader.IsDBNull(4) ? 0 : reader.GetDouble(4);
 
-                        Stock stock = new Stock(symbol, name, sector, currency, (int)Math.Round(price));
-                        stock.Id = stockId;
-                        return stock;
-                    }
-                }
+                return new Stock(symbol, name, sector, currency, price) { Id = stockId };
             }
-
             return null;
         }
     }

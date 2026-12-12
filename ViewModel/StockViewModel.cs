@@ -1,15 +1,13 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Linq;
-using System.Text.Json;
 using System.Threading.Tasks;
 using Microsoft.Data.Sqlite;
-using YahooFinanceApi;
 using Investment_Platform_Project.Model;
 
 namespace Investment_Platform_Project.ViewModel
 {
+    // מייצג נר מסחר יומי בודד עבור גרף ה-Candlestick
     public class CandleItem
     {
         public DateTime Date { get; set; }
@@ -18,8 +16,10 @@ namespace Investment_Platform_Project.ViewModel
         public double High { get; set; }
         public double Low { get; set; }
         public double Close { get; set; }
+        public long Volume { get; set; }
     }
 
+    // מייצג הצעת השלמה אוטומטית בחיפוש מניה
     public class StockSuggestion
     {
         public string Symbol { get; set; }
@@ -28,6 +28,7 @@ namespace Investment_Platform_Project.ViewModel
         public string Exchange { get; set; }
     }
 
+    // תוצאה מרוכזת של כל נתוני המניה המוצגים בחלון StockWindow
     public class StockDetailsResult
     {
         public Stock BaseStock { get; set; }
@@ -44,38 +45,47 @@ namespace Investment_Platform_Project.ViewModel
         public List<CandleItem> Candles { get; set; } = new List<CandleItem>();
     }
 
+    // ViewModel לניהול מניות: מתווך נקי בין ה-UI, מסד הנתונים המקומי ושירות ה-API
     public class StockViewModel
     {
-        private readonly DataBaseConnector _connector = new DataBaseConnector();
-        private readonly StocksAPIService _apiService = new StocksAPIService();
+        private readonly DataBaseConnector _db = new DataBaseConnector();
+        private readonly StocksAPIService _api = new StocksAPIService();
 
+        // חיפוש הצעות טיקרים דרך שירות ה-API
+        public Task<List<StockSuggestion>> SearchTickersAsync(string query) =>
+            _api.SearchTickersAsync(query);
+
+        // שליפת מניה מה-DB המקומי, ואם אינה קיימת — משיכת פרטיה מה-API ושמירתה ב-DB
         public async Task<Stock> GetOrFetchStockAsync(string symbol)
         {
             if (string.IsNullOrWhiteSpace(symbol)) return null;
-            string clean = symbol.Trim().ToUpper();
+            string clean = symbol.Trim().ToUpperInvariant();
 
             Stock existing = GetStockFromDb(clean);
             if (existing != null) return existing;
 
-            Stock fetched = await BuildNewStockAsync(clean);
-            if (fetched == null || fetched.CurrentPrice <= 0) return null;
+            var meta = await _api.FetchChartMetaAsync(clean);
+            if (meta.Price <= 0) return null;
 
-            InsertStockToDb(fetched);
-            return GetStockFromDb(clean) ?? fetched;
+            string sector = await _api.FetchSectorAsync(clean);
+            var created = new Stock(clean, meta.Name, sector, meta.Currency, meta.Price);
+            InsertStockToDb(created);
+            return GetStockFromDb(clean) ?? created;
         }
 
+        // שליפת מניה קיימת מתוך טבלת Stocks לפי סימול
         public Stock GetStockFromDb(string symbol)
         {
             if (string.IsNullOrWhiteSpace(symbol)) return null;
-            string clean = symbol.Trim().ToUpper();
+            string clean = symbol.Trim().ToUpperInvariant();
 
-            using SqliteConnection conn = _connector.GetConnection();
+            using var conn = _db.GetConnection();
             conn.Open();
-            using SqliteCommand cmd = new SqliteCommand(
+            using var cmd = new SqliteCommand(
                 "SELECT stock_id, Symbol, CompanyName, Sector, Currency, CurrentPrice FROM Stocks WHERE UPPER(Symbol) = @Symbol", conn);
             cmd.Parameters.AddWithValue("@Symbol", clean);
 
-            using SqliteDataReader r = cmd.ExecuteReader();
+            using var r = cmd.ExecuteReader();
             if (!r.Read()) return null;
 
             return new Stock(
@@ -84,192 +94,29 @@ namespace Investment_Platform_Project.ViewModel
                 r.IsDBNull(3) ? "General" : r.GetString(3),
                 r.IsDBNull(4) ? "USD" : r.GetString(4),
                 r.IsDBNull(5) ? 0 : r.GetDouble(5))
-            {
-                Id = r.IsDBNull(0) ? 0 : r.GetInt32(0)
-            };
+            { Id = r.IsDBNull(0) ? 0 : r.GetInt32(0) };
         }
 
-        private void InsertStockToDb(Stock stock)
+        // הוספת מניה חדשה לטבלת Stocks במסד הנתונים
+        private void InsertStockToDb(Stock s)
         {
-            using SqliteConnection conn = _connector.GetConnection();
+            using var conn = _db.GetConnection();
             conn.Open();
-            using SqliteCommand cmd = new SqliteCommand(
+            using var cmd = new SqliteCommand(
                 "INSERT INTO Stocks (Symbol, CompanyName, Sector, Currency, CurrentPrice) VALUES (@Symbol, @CompanyName, @Sector, @Currency, @CurrentPrice)", conn);
-
-            cmd.Parameters.AddWithValue("@Symbol", stock.Symbol);
-            cmd.Parameters.AddWithValue("@CompanyName", string.IsNullOrWhiteSpace(stock.CompanyName) ? stock.Symbol : stock.CompanyName);
-            cmd.Parameters.AddWithValue("@Sector", string.IsNullOrWhiteSpace(stock.Sector) ? "General" : stock.Sector);
-            cmd.Parameters.AddWithValue("@Currency", string.IsNullOrWhiteSpace(stock.Currency) ? "USD" : stock.Currency);
-            cmd.Parameters.AddWithValue("@CurrentPrice", stock.CurrentPrice);
+            cmd.Parameters.AddWithValue("@Symbol", s.Symbol);
+            cmd.Parameters.AddWithValue("@CompanyName", string.IsNullOrWhiteSpace(s.CompanyName) ? s.Symbol : s.CompanyName);
+            cmd.Parameters.AddWithValue("@Sector", string.IsNullOrWhiteSpace(s.Sector) ? "General" : s.Sector);
+            cmd.Parameters.AddWithValue("@Currency", string.IsNullOrWhiteSpace(s.Currency) ? "USD" : s.Currency);
+            cmd.Parameters.AddWithValue("@CurrentPrice", s.CurrentPrice);
             cmd.ExecuteNonQuery();
         }
 
-        // חיפוש הצעות טיקרים לפי שם חופשי או סימול
-        public async Task<List<StockSuggestion>> SearchTickersAsync(string query)
-        {
-            List<StockSuggestion> results = new List<StockSuggestion>();
-            if (string.IsNullOrWhiteSpace(query)) return results;
-
-            string clean = query.Trim();
-            string url = $"https://query1.finance.yahoo.com/v1/finance/search?q={Uri.EscapeDataString(clean)}&quotesCount=8&newsCount=0";
-
-            return await _apiService.FetchAndParseAsync(url, root =>
-            {
-                List<StockSuggestion> list = new List<StockSuggestion>();
-                if (!root.TryGetProperty("quotes", out JsonElement quotes) || quotes.ValueKind != JsonValueKind.Array)
-                    return list;
-
-                foreach (JsonElement item in quotes.EnumerateArray())
-                {
-                    string sym = item.TryGetProperty("symbol", out JsonElement sEl) && sEl.ValueKind == JsonValueKind.String
-                        ? sEl.GetString()?.Trim() : null;
-                    if (string.IsNullOrWhiteSpace(sym)) continue;
-
-                    string name = sym;
-                    if (item.TryGetProperty("longname", out JsonElement lEl) && lEl.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(lEl.GetString()))
-                        name = lEl.GetString()!.Trim();
-                    else if (item.TryGetProperty("shortname", out JsonElement shEl) && shEl.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(shEl.GetString()))
-                        name = shEl.GetString()!.Trim();
-
-                    string type = item.TryGetProperty("quoteType", out JsonElement tEl) && tEl.ValueKind == JsonValueKind.String
-                        ? tEl.GetString()?.Trim() ?? "" : "";
-
-                    string exch = item.TryGetProperty("exchDisp", out JsonElement eEl) && eEl.ValueKind == JsonValueKind.String
-                        ? eEl.GetString()?.Trim() ?? "" : "";
-
-                    list.Add(new StockSuggestion
-                    {
-                        Symbol = sym,
-                        Name = name,
-                        Type = type,
-                        Exchange = exch
-                    });
-                }
-
-                return list;
-            }, new List<StockSuggestion>());
-        }
-
-        // הרכבת מניה חדשה ב-ViewModel מתוך נתוני ה-API
-        private async Task<Stock> BuildNewStockAsync(string symbol)
-        {
-            string chartUrl = $"https://query1.finance.yahoo.com/v8/finance/chart/{Uri.EscapeDataString(symbol)}?range=1d&interval=1d";
-
-            var metaInfo = await _apiService.FetchAndParseAsync(chartUrl, root =>
-            {
-                JsonElement meta = root.GetProperty("chart").GetProperty("result")[0].GetProperty("meta");
-                double price = meta.TryGetProperty("regularMarketPrice", out JsonElement pEl) && pEl.ValueKind == JsonValueKind.Number
-                    ? pEl.GetDouble() : 0;
-                string currency = meta.TryGetProperty("currency", out JsonElement cEl) && cEl.ValueKind == JsonValueKind.String
-                    ? (cEl.GetString() ?? "USD") : "USD";
-
-                string name = symbol;
-                if (meta.TryGetProperty("longName", out JsonElement lEl) && lEl.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(lEl.GetString()))
-                    name = lEl.GetString()!;
-                else if (meta.TryGetProperty("shortName", out JsonElement sEl) && sEl.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(sEl.GetString()))
-                    name = sEl.GetString()!;
-
-                return (Price: price, Name: name, Currency: currency);
-            }, (Price: 0.0, Name: symbol, Currency: "USD"));
-
-            if (metaInfo.Price <= 0) return null;
-
-            string sector = await ResolveSectorAsync(symbol);
-            return new Stock(symbol, metaInfo.Name, sector, metaInfo.Currency, metaInfo.Price);
-        }
-
-        // חילוץ סקטור ב-ViewModel באמצעות קריאה גנרית עם crumb
-        private async Task<string> ResolveSectorAsync(string symbol)
-        {
-            for (int attempt = 0; attempt < 2; attempt++)
-            {
-                string crumb = await _apiService.EnsureCrumbAsync(forceRefresh: attempt == 1);
-                if (string.IsNullOrWhiteSpace(crumb)) continue;
-
-                string url = $"https://query1.finance.yahoo.com/v10/finance/quoteSummary/{Uri.EscapeDataString(symbol)}?modules=assetProfile&crumb={Uri.EscapeDataString(crumb)}";
-
-                string sector = await _apiService.FetchAndParseAsync(url, root =>
-                {
-                    JsonElement profile = root
-                        .GetProperty("quoteSummary")
-                        .GetProperty("result")[0]
-                        .GetProperty("assetProfile");
-
-                    if (profile.TryGetProperty("sector", out JsonElement secEl) && secEl.ValueKind == JsonValueKind.String)
-                    {
-                        string s = secEl.GetString()?.Trim();
-                        if (!string.IsNullOrWhiteSpace(s)) return s;
-                    }
-
-                    return null;
-                }, null);
-
-                if (!string.IsNullOrWhiteSpace(sector))
-                    return sector;
-
-                _apiService.InvalidateCrumb();
-            }
-
-            return "General";
-        }
-
-        // יצירת נרות היסטוריים מתבצעת כולה ב-ViewModel
-        private async Task<List<CandleItem>> BuildDailyCandlesAsync(string symbol, int days)
-        {
-            string range = days <= 10 ? "10d" : (days <= 35 ? "1mo" : "3mo");
-            string url = $"https://query1.finance.yahoo.com/v8/finance/chart/{Uri.EscapeDataString(symbol)}?range={range}&interval=1d";
-
-            List<CandleItem> candles = await _apiService.FetchAndParseAsync(url, root =>
-            {
-                List<CandleItem> list = new List<CandleItem>();
-                JsonElement result = root.GetProperty("chart").GetProperty("result")[0];
-                JsonElement timestamps = result.GetProperty("timestamp");
-                JsonElement quote = result.GetProperty("indicators").GetProperty("quote")[0];
-
-                JsonElement opens = quote.GetProperty("open");
-                JsonElement highs = quote.GetProperty("high");
-                JsonElement lows = quote.GetProperty("low");
-                JsonElement closes = quote.GetProperty("close");
-
-                for (int i = 0; i < timestamps.GetArrayLength(); i++)
-                {
-                    if (timestamps[i].ValueKind != JsonValueKind.Number ||
-                        opens[i].ValueKind != JsonValueKind.Number ||
-                        highs[i].ValueKind != JsonValueKind.Number ||
-                        lows[i].ValueKind != JsonValueKind.Number ||
-                        closes[i].ValueKind != JsonValueKind.Number)
-                        continue;
-
-                    double o = opens[i].GetDouble();
-                    double h = highs[i].GetDouble();
-                    double l = lows[i].GetDouble();
-                    double c = closes[i].GetDouble();
-
-                    if (double.IsNaN(o + h + l + c) || o <= 0 || h <= 0 || l <= 0 || c <= 0 || h < l)
-                        continue;
-
-                    DateTime dt = DateTimeOffset.FromUnixTimeSeconds(timestamps[i].GetInt64()).ToLocalTime().DateTime;
-                    list.Add(new CandleItem
-                    {
-                        Date = dt,
-                        DateLabel = dt.ToString("dd/MM", CultureInfo.InvariantCulture),
-                        Open = o,
-                        High = h,
-                        Low = l,
-                        Close = c
-                    });
-                }
-
-                return list;
-            }, new List<CandleItem>());
-
-            return candles.OrderBy(c => c.Date).ToList();
-        }
-
+        // טעינת כל נתוני המניה (נרות היסטוריים + נתוני שוק חיים) ועדכון המחיר ב-DB
         public async Task<StockDetailsResult> LoadFullStockDetailsAsync(Stock baseStock, int lookbackDays = 30)
         {
             int days = Math.Max(1, lookbackDays);
-            StockDetailsResult res = new StockDetailsResult
+            var res = new StockDetailsResult
             {
                 BaseStock = baseStock,
                 DaysCount = days,
@@ -282,16 +129,23 @@ namespace Investment_Platform_Project.ViewModel
                 return res;
             }
 
-            string sym = baseStock.Symbol.Trim().ToUpper();
-            List<CandleItem> candles = await BuildDailyCandlesAsync(sym, days);
+            string sym = baseStock.Symbol.Trim().ToUpperInvariant();
+            var candles = await _api.FetchDailyCandlesAsync(sym, days);
 
             if (candles.Count > 0)
             {
                 res.Candles = candles.TakeLast(days).ToList();
-                CandleItem last = res.Candles[^1];
+                var last = res.Candles[^1];
                 res.LivePrice = last.Close;
                 res.DayHigh = last.High;
                 res.DayLow = last.Low;
+                res.Volume = last.Volume;
+
+                if (res.Candles.Count >= 2 && res.Candles[^2].Close > 0)
+                {
+                    res.DailyChangeAmount = last.Close - res.Candles[^2].Close;
+                    res.DailyChangePercent = (res.DailyChangeAmount / res.Candles[^2].Close) * 100.0;
+                }
                 res.StatusMessage = $"מעודכן ({res.Candles.Count} ימים)";
             }
             else
@@ -299,31 +153,16 @@ namespace Investment_Platform_Project.ViewModel
                 res.StatusMessage = "אין נתוני היסטוריה זמינים כרגע";
             }
 
-            await LoadQuoteAsync(sym, res);
-            return res;
-        }
+            await _api.PopulateQuoteDetailsAsync(sym, res);
 
-        private static async Task LoadQuoteAsync(string sym, StockDetailsResult res)
-        {
-            try
+            // סנכרון המחיר החי מול מסד הנתונים המקומי אם השתנה
+            if (res.LivePrice > 0 && Math.Abs(res.LivePrice - baseStock.CurrentPrice) > 0.001)
             {
-                var secs = await Yahoo.Symbols(sym).Fields(
-                    Field.RegularMarketPrice, Field.RegularMarketChange, Field.RegularMarketChangePercent,
-                    Field.RegularMarketDayHigh, Field.RegularMarketDayLow, Field.RegularMarketVolume,
-                    Field.MarketCap, Field.TrailingPE).QueryAsync();
-
-                if (!secs.TryGetValue(sym, out Security s)) return;
-
-                if (s.RegularMarketPrice > 0) res.LivePrice = s.RegularMarketPrice;
-                res.DailyChangeAmount = s.RegularMarketChange;
-                res.DailyChangePercent = s.RegularMarketChangePercent;
-                if (s.RegularMarketDayHigh > 0) res.DayHigh = s.RegularMarketDayHigh;
-                if (s.RegularMarketDayLow > 0) res.DayLow = s.RegularMarketDayLow;
-                res.Volume = s.RegularMarketVolume;
-                res.MarketCap = s.MarketCap;
-                res.TrailingPE = s.TrailingPE;
+                baseStock.CurrentPrice = res.LivePrice;
+                await _api.UpdateStockPriceAsync(sym, res.LivePrice);
             }
-            catch { }
+
+            return res;
         }
     }
 }

@@ -12,6 +12,7 @@ using SkiaSharp;
 
 namespace Investment_Platform_Project.Views
 {
+    // חלון כרטיס מניה מלא: מציג גרף נרות יפניים ונתוני שוק מפורטים
     public partial class StockWindow : Window
     {
         private readonly StockViewModel _vm = new StockViewModel();
@@ -28,6 +29,7 @@ namespace Investment_Platform_Project.Views
             Loaded += OnLoaded;
         }
 
+        // תצוגה מיידית של נתוני הבסיס של המניה לפני השלמת המידע מהרשת
         private void ShowBaseStock()
         {
             if (_stock == null) return;
@@ -40,6 +42,7 @@ namespace Investment_Platform_Project.Views
             PriceText.Text = $"${_stock.CurrentPrice:N2}";
         }
 
+        // טעינת נתוני המניה המלאים מה-ViewModel ועדכון שדות המסך והגרף
         private async void OnLoaded(object sender, RoutedEventArgs e)
         {
             if (_stock == null) return;
@@ -60,6 +63,7 @@ namespace Investment_Platform_Project.Views
             ChartStatusText.Text = d.StatusMessage;
         }
 
+        // ציור גרף הנרות היפניים (Candlestick) באמצעות LiveChartsCore
         private void RenderChart(List<CandleItem> candles)
         {
             if (candles == null || candles.Count == 0)
@@ -112,6 +116,7 @@ namespace Investment_Platform_Project.Views
             };
         }
 
+        // עיצוב מספרים גדולים (שווי שוק) ליחידות M / B / T
         private static string FormatCompact(long n) =>
             n <= 0 ? "N/A" :
             n >= 1_000_000_000_000 ? $"${n / 1_000_000_000_000.0:F2}T" :

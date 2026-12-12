@@ -4,9 +4,10 @@ using Investment_Platform_Project.ViewModel;
 
 namespace Investment_Platform_Project.Views
 {
+    // חלון הרשמת משתמש חדש למערכת
     public partial class RegisterWindow : Window
     {
-        private RegisterViewModel viewModel = new RegisterViewModel(); 
+        private RegisterViewModel viewModel = new RegisterViewModel();
 
         public RegisterWindow()
         {
@@ -15,8 +16,7 @@ namespace Investment_Platform_Project.Views
 
         private void CancelButton_Click(object sender, RoutedEventArgs e)
         {
-            LoginWindow loginWindow = new LoginWindow();
-            loginWindow.Show();
+            new LoginWindow().Show();
             this.Close();
         }
 
@@ -34,6 +34,7 @@ namespace Investment_Platform_Project.Views
             if (resultMessage == "")
             {
                 MessageBox.Show("החשבון נוצר בהצלחה! כעת תוכל להתחבר.", "הרשמה הושלמה");
+                new LoginWindow().Show();
                 this.Close();
             }
             else

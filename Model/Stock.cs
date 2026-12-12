@@ -1,12 +1,13 @@
-namespace Investment_Platform_Project.Model
+﻿namespace Investment_Platform_Project.Model
 {
+    // מייצג נייר ערך / מניה במערכת כולל מחיר עדכני וסקטור
     public class Stock : BaseEntity
     {
-        private string symbol;
-        private string companyName;
-        private string sector;
-        private string currency;
-        private double currentPrice;
+        private string symbol; // סימול המניה בבורסה (לדוגמה: AAPL)
+        private string companyName; // שם החברה המלא
+        private string sector; // הסקטור העסקי (לדוגמה: Technology)
+        private string currency; // מטבע המסחר (לדוגמה: USD)
+        private double currentPrice; // מחיר נוכחי
 
         public string Symbol { get => symbol; set => symbol = value; }
         public string CompanyName { get => companyName; set => companyName = value; }

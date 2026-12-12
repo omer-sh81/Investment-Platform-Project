@@ -1,27 +1,93 @@
+﻿// Views\ManagerWindow.xaml.cs
 using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
+using System.Collections.ObjectModel;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Data;
-using System.Windows.Documents;
 using System.Windows.Input;
-using System.Windows.Media;
-using System.Windows.Media.Imaging;
-using System.Windows.Shapes;
+using Investment_Platform_Project.Model;
+using Investment_Platform_Project.ViewModel;
 
 namespace Investment_Platform_Project.Views
 {
-    /// <summary>
-    /// Interaction logic for ManagerWindow.xaml
-    /// </summary>
     public partial class ManagerWindow : Window
     {
-        public ManagerWindow()
+        private readonly ManagerViewModel _managerVm = new ManagerViewModel();
+        private readonly ObservableCollection<ChatMessage> _chatMsgs = new ObservableCollection<ChatMessage>();
+        private Manager _manager;
+        private Client _selectedClient;
+
+        public ManagerWindow() : this(null) { }
+
+        public ManagerWindow(object managerContext)
         {
             InitializeComponent();
+            ClientChatList.ItemsSource = _chatMsgs;
+
+            int? rawId = _managerVm.ExtractManagerId(managerContext);
+            if (rawId.HasValue)
+            {
+                _manager = _managerVm.GetManager(rawId.Value, includeClients: false) ?? (managerContext as Manager);
+            }
+
+            Loaded += (_, _) => LoadClients();
         }
+
+        private void LoadClients()
+        {
+            if (_manager == null) return;
+            try
+            {
+                _manager.ManagedClients = _managerVm.GetManagedClients(_manager);
+                ClientsListBox.ItemsSource = _manager.ManagedClients;
+                if (_manager.ManagedClients.Count > 0) ClientsListBox.SelectedIndex = 0;
+            }
+            catch (Exception ex) { MessageBox.Show($"שגיאה בטעינת לקוחות: {ex.Message}"); }
+        }
+
+        private void OnClientSelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (ClientsListBox.SelectedItem is not Client client || _manager == null) return;
+            _selectedClient = client;
+            ActiveChatClientText.Text = $"שיחה עם: {ClientViewModel.GetDisplayName(client)}";
+            LoadConversation(client);
+        }
+
+        private void OnClientItemDoubleClick(object sender, MouseButtonEventArgs e)
+        {
+            if (e.ChangedButton != MouseButton.Left || sender is not FrameworkElement el || el.DataContext is not Client client) return;
+            e.Handled = true;
+            _selectedClient = client;
+            new ClientWindow(client) { Owner = this }.Show();
+        }
+
+        private void LoadConversation(Client client)
+        {
+            if (_manager == null || client == null) return;
+            try
+            {
+                _chatMsgs.Clear();
+                foreach (var m in _managerVm.GetClientMessages(_manager, client)) _chatMsgs.Add(m);
+                if (_chatMsgs.Count > 0) ClientChatList.ScrollIntoView(_chatMsgs[^1]);
+            }
+            catch (Exception ex) { MessageBox.Show($"שגיאה בטעינת שיחה: {ex.Message}"); }
+        }
+
+        private void SendClientMessage()
+        {
+            string txt = ClientChatInput.Text?.Trim();
+            if (string.IsNullOrWhiteSpace(txt) || _manager == null || _selectedClient == null) return;
+            try
+            {
+                ClientChatInput.Clear();
+                var saved = _managerVm.SendMessage(_manager, _selectedClient, txt);
+                if (saved == null) return;
+                _chatMsgs.Add(saved);
+                ClientChatList.ScrollIntoView(saved);
+            }
+            catch (Exception ex) { MessageBox.Show($"שגיאה בשליחת הודעה: {ex.Message}"); }
+        }
+
+        private void OnSendClientMsgClick(object sender, RoutedEventArgs e) => SendClientMessage();
+        private void OnClientChatKeyDown(object sender, KeyEventArgs e) { if (e.Key == Key.Enter) { e.Handled = true; SendClientMessage(); } }
     }
 }
